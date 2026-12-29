@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Arene of Shadow</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #07162c; font-family: system-ui, -apple-system, sans-serif; color: #fff; touch-action: none; }
+    #gameCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; display: block; }
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+    .panel { pointer-events: auto; background: rgba(7, 22, 44, 0.78); border: 1px solid rgba(96, 165, 250, 0.4); border-radius: 12px; backdrop-filter: blur(6px); }
+    #playerCard { position: absolute; top: 12px; left: 12px; width: 210px; padding: 10px 12px; }
+    .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 4px; }
+    .bar { width: 100%; height: 8px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
+    .fill { height: 100%; transition: width 0.15s ease; }
+    #hpFill { background: linear-gradient(90deg, #f43f5e, #fb7185); width: 100%; }
+    #enFill { background: linear-gradient(90deg, #06b6d4, #38bdf8); width: 100%; }
+    #xpFill { background: linear-gradient(90deg, #eab308, #facc15); width: 0%; }
+    #topRight { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .btn { pointer-events: auto; border: none; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 12px; color: #fff; cursor: pointer; background: rgba(30, 58, 138, 0.85); border: 1px solid rgba(147, 197, 253, 0.45); }
+    .btn:active { transform: scale(0.95); }
+    #raidBossHud { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(340px, 60vw); padding: 8px 12px; text-align: center; }
+    #bossFill { background: linear-gradient(90deg, #2563eb, #38bdf8, #ef4444); width: 100%; }
+    #bossWarn { font-size: 11px; color: #f87171; font-weight: 700; min-height: 14px; }
+    #elementBar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
+    .elSlot { width: 46px; height: 46px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.28); background: rgba(7,22,44,0.82); font-size: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .elSlot.active { border-color: #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.8); transform: translateY(-2px); }
+    #joyZone { position: absolute; bottom: 20px; left: 20px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(147,197,253,0.4); pointer-events: auto; }
+    #joyKnob { position: absolute; top: 34px; left: 34px; width: 52px; height: 52px; border-radius: 50%; background: rgba(56,189,248,0.8); border: 2px solid #fff; pointer-events: none; }
+    #actions { position: absolute; bottom: 20px; right: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
+    .actRow { display: flex; gap: 8px; align-items: center; }
+    .actBtn { width: 54px; height: 54px; border-radius: 14px; font-weight: 800; font-size: 12px; color: #fff; border: 1px solid rgba(255,255,255,0.4); background: rgba(15, 23, 42, 0.85); cursor: pointer; }
+    .actBtn.big { width: 68px; height: 68px; border-radius: 50%; background: linear-gradient(135deg, #f97316, #ef4444); font-size: 13px; }
+    .actBtn.pill { width: auto; height: 36px; padding: 0 12px; border-radius: 99px; background: rgba(30, 64, 175, 0.85); }
+    #flightRow { display: none; gap: 6px; }
+    .modal { position: fixed; inset: 0; z-index: 30; background: rgba(2, 6, 23, 0.72); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modalCard { width: min(380px, 94vw); background: #0f172a; border: 1px solid #3b82f6; border-radius: 16px; padding: 16px; }
+    .modalCard h2 { font-size: 18px; margin-bottom: 10px; }
+    .statInputRow { display: flex; gap: 8px; margin-bottom: 12px; }
+    .statInputRow input { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #60a5fa; background: #1e293b; color: #fff; font-size: 15px; }
+    .statRow { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 14px; }
+    #errorBanner { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: #991b1b; color: #fff; padding: 8px 12px; font-size: 12px; display: none; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="errorBanner"></div>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div id="playerCard" class="panel">
+      <div class="row"><strong>⚔️ JAKE</strong><span id="lvlTxt">Nv. 1 / 2000</span></div>
+      <div class="row"><span>HP</span><span id="hpTxt">250 / 250</span></div>
+      <div class="bar"><div id="hpFill" class="fill"></div></div>
+      <div class="row"><span>EN</span><span id="enTxt">145 / 145</span></div>
+      <div class="bar"><div id="enFill" class="fill"></div></div>
+      <div class="row"><span>XP</span><span id="xpTxt">0 / 145</span></div>
+      <div class="bar"><div id="xpFill" class="fill"></div></div>
+      <div class="row"><span>🪙 <span id="goldTxt">1.500</span></span><span id="islandTxt">Ilha 1</span></div>
+    </div>
+
+    <div id="raidBossHud" class="panel">
+      <div class="row"><strong>🐉 LEVIATÃ (1.5×)</strong><span id="bossHpTxt">500.000 / 500.000</span></div>
+      <div class="bar"><div id="bossFill" class="fill"></div></div>
+      <div id="bossWarn"></div>
+    </div>
+
+    <div id="topRight">
+      <button class="btn" id="btnStatus">STATUS [C]</button>
+      <button class="btn" id="btnSave" style="background:#059669;">💾 SALVAR</button>
+    </div>
+
+    <div id="elementBar"></div>
+
+    <div id="joyZone"><div id="joyKnob"></div></div>
+
+    <div id="actions">
+      <div id="flightRow" class="actRow">
+        <button class="actBtn pill" id="btnFlyUp">▲ SUBIR</button>
+        <button class="actBtn pill" id="btnFlyDown">▼ DESCER</button>
+        <button class="actBtn pill" id="btnFlyToggle">🦅 VOAR</button>
+      </div>
+      <div class="actRow">
+        <button class="actBtn pill" id="btnElSword" style="display:none;">⚔️ [E]</button>
+        <button class="actBtn pill" id="btnSword">⚔️ [H]</button>
+        <button class="actBtn pill" id="btnJump">⬆ PULO</button>
+        <button class="actBtn pill" id="btnDash">DASH</button>
+      </div>
+      <div class="actRow" id="skillRow">
+        <button class="actBtn" data-key="Z">[Z]</button>
+        <button class="actBtn" data-key="X">[X]</button>
+        <button class="actBtn" data-key="C" style="display:none;">[C]</button>
+        <button class="actBtn" data-key="V" style="display:none;">[V]</button>
+        <button class="actBtn big" id="btnAttack">ATACAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusModal" class="modal">
+    <div class="modalCard">
+      <h2>📊 STATUS — Pontos: <span id="spTxt">10</span></h2>
+      <div class="statInputRow">
+        <input id="statAmountInput" type="number" min="1" value="1" />
+        <button class="btn" id="btnStatMax">MÁX</button>
+      </div>
+      <div class="statRow"><span>Força: <strong id="stStr">1</strong></span><button class="btn" data-stat="str">+ ADICIONAR</button></div>
+      <div class="statRow"><span>Vida: <strong id="stVit">1</strong></span><button class="btn" data-stat="vit">+ ADICIONAR</button></div>
+      <div class="statRow"><span>Energia: <strong id="stEn">1</strong></span><button class="btn" data-stat="en">+ ADICIONAR</button></div>
+      <div class="statRow"><span>Agilidade: <strong id="stAgi">1</strong></span><button class="btn" data-stat="agi">+ ADICIONAR</button></div>
+      <div style="margin-top:12px;text-align:right;"><button class="btn" id="btnCloseStatus">FECHAR</button></div>
+    </div>
+  </div>
+
+  <script>
+    window.onerror = function(msg, src, line) {
+      const b = document.getElementById('errorBanner');
+      if (b) { b.style.display = 'block'; b.textContent = 'Erro: ' + msg + ' (linha ' + line + ')'; }
+    };
+
+    const MAX_LEVEL = 2000;
+    const ELEMENTS = [
+      { id: 'fire', name: 'Fogo', icon: '🔥', color: 0xff5722 },
+      { id: 'ice', name: 'Gelo', icon: '❄️', color: 0x38bdf8 },
+      { id: 'lightning', name: 'Raio', icon: '⚡', color: 0xfacc15 },
+      { id: 'shadow', name: 'Sombra', icon: '🌑', color: 0x6b21a8 },
+      { id: 'cosmic', name: 'Cosmo', icon: '🌌', color: 0xa855f7 }
+    ];
+
+    const state = {
+      level: 1, xp: 0, xpNext: 145, gold: 1500,
+      hp: 250, maxHp: 250, en: 145, maxEn: 145,
+      statPoints: 10, str: 1, vit: 1, enStat: 1, agi: 1,
+      activeEl: null, elSwordActive: false, flying: false,
+      bossHp: 500000, bossMaxHp: 500000
+    };
+
+    function loadScript(urls, cb) {
+      let i = 0;
+      function next() {
+        if (i >= urls.length) {
+          window.onerror('Não foi possível carregar o Three.js.', '', 0);
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = urls[i++];
+        s.onload = cb;
+        s.onerror = next;
+        document.head.appendChild(s);
+      }
+      next();
+    }
+
+    function initAreneOfShadow() {
+      const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      const canvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile });
+      renderer.setPixelRatio(isMobile ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.25));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = false;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x3898d4);
+      scene.fog = new THREE.FogExp2(0x4ea8de, 0.0022);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 2000);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+      const sun = new THREE.DirectionalLight(0xfff5e0, 0.9);
+      sun.position.set(60, 120, 40);
+      scene.add(sun);
+
+      // Ocean
+      const ocean = new THREE.Mesh(
+        new THREE.PlaneGeometry(1800, 1800),
+        new THREE.MeshStandardMaterial({ color: 0x0b4f8c, roughness: 0.35, metalness: 0.2 })
+      );
+      ocean.rotation.x = -Math.PI / 2;
+      ocean.position.y = -0.2;
+      scene.add(ocean);
+
+      // 20 Golden-angle spiral islands
+      const islands = [];
+      for (let i = 0; i < 20; i++) {
+        const angle = i * 2.39996;
+        const dist = i === 0 ? 0 : 70 + i * 28;
+        const r = i === 0 ? 28 : 16 + (i % 4) * 5;
+        const g = new THREE.Group();
+        const sand = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 4, 2.5, 20), new THREE.MeshStandardMaterial({ color: 0xe6c78c }));
+        const grass = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.92, 1.2, 20), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+        grass.position.y = 1.6;
+        g.add(sand, grass);
+        g.position.set(Math.cos(angle) * dist, -0.5, Math.sin(angle) * dist);
+        scene.add(g);
+        islands.push({ x: g.position.x, z: g.position.z, r });
+      }
+
+      // Player Jake
+      const player = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 0.6), bodyMat);
+      torso.position.y = 1.7;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), skinMat);
+      head.position.y = 2.9;
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      eyeL.position.set(-0.2, 2.95, 0.45);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.2;
+      const swordMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x000000, metalness: 0.7, roughness: 0.25 });
+      const swordR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.24), swordMat);
+      swordR.position.set(0.85, 2.1, 0.5);
+      swordR.rotation.x = Math.PI / 4;
+      player.add(torso, head, eyeL, eyeR, swordR);
+      player.position.set(0, 1.7, 0);
+      scene.add(player);
+
+      // Raid Boss Leviatã (1.5x scale, rounded royal-blue organic segments)
+      let leviathanBoss = new THREE.Group();
+      const segs = [];
+      for (let i = 0; i < 15; i++) {
+        const s = 2.4 - i * 0.12;
+        const m = new THREE.Mesh(
+          new THREE.SphereGeometry(s, 14, 14),
+          new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x051b4d : 0x082b78, roughness: 0.35 })
+        );
+        m.position.set(0, 0, -i * 2.2);
+        leviathanBoss.add(m);
+        segs.push(m);
+      }
+      const bEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff1e42 }));
+      bEyeL.position.set(-1.3, 0.9, 1.7);
+      const bEyeR = bEyeL.clone();
+      bEyeR.position.x = 1.3;
+      leviathanBoss.add(bEyeL, bEyeR);
+      leviathanBoss.scale.setScalar(1.5);
+      leviathanBoss.position.set(0, 8, -(islands[0].r + 32));
+      scene.add(leviathanBoss);
+
+      // VFX pool
+      const vfxs = [];
+      function spawnVfx(color, radius, origin) {
+        const mesh = new THREE.Mesh(
+          new THREE.RingGeometry(radius * 0.5, radius, 24),
+          new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.copy(origin);
+        mesh.position.y += 1.2;
+        scene.add(mesh);
+        vfxs.push({ mesh, life: 0.45, max: 0.45 });
+      }
+
+      function damageBoss(dmg) {
+        if (state.bossHp <= 0) return;
+        const dist = player.position.distanceTo(leviathanBoss.position);
+        if (dist < 48) {
+          state.bossHp = Math.max(0, state.bossHp - dmg);
+          document.getElementById('bossWarn').textContent = '💥 -' + dmg.toLocaleString('pt-BR') + ' HP';
+          updateHud();
+        }
+      }
+
+      function updateHud() {
+        document.getElementById('lvlTxt').textContent = 'Nv. ' + state.level + ' / ' + MAX_LEVEL;
+        document.getElementById('hpTxt').textContent = Math.floor(state.hp) + ' / ' + state.maxHp;
+        document.getElementById('hpFill').style.width = (state.hp / state.maxHp * 100) + '%';
+        document.getElementById('enTxt').textContent = Math.floor(state.en) + ' / ' + state.maxEn;
+        document.getElementById('enFill').style.width = (state.en / state.maxEn * 100) + '%';
+        document.getElementById('xpTxt').textContent = state.xp + ' / ' + state.xpNext;
+        document.getElementById('xpFill').style.width = Math.min(100, state.xp / state.xpNext * 100) + '%';
+        document.getElementById('goldTxt').textContent = state.gold.toLocaleString('pt-BR');
+        document.getElementById('bossHpTxt').textContent = state.bossHp.toLocaleString('pt-BR') + ' / ' + state.bossMaxHp.toLocaleString('pt-BR');
+        document.getElementById('bossFill').style.width = (state.bossHp / state.bossMaxHp * 100) + '%';
+        document.getElementById('spTxt').textContent = state.statPoints;
+        document.getElementById('stStr').textContent = state.str;
+        document.getElementById('stVit').textContent = state.vit;
+        document.getElementById('stEn').textContent = state.enStat;
+        document.getElementById('stAgi').textContent = state.agi;
+      }
+
+      function renderElementBar() {
+        const bar = document.getElementById('elementBar');
+        bar.innerHTML = '';
+        ELEMENTS.forEach(el => {
+          const b = document.createElement('button');
+          b.className = 'elSlot' + (state.activeEl && state.activeEl.id === el.id ? ' active' : '');
+          b.textContent = el.icon;
+          b.title = el.name;
+          b.onclick = () => {
+            if (state.activeEl && state.activeEl.id === el.id) {
+              state.activeEl = null;
+              state.elSwordActive = false;
+              state.flying = false;
+            } else {
+              state.activeEl = el;
+              state.elSwordActive = false;
+            }
+            applySwordAndUi();
+          };
+          bar.appendChild(b);
+        });
+      }
+
+      function applySwordAndUi() {
+        const hasEl = !!state.activeEl;
+        const btnElSword = document.getElementById('btnElSword');
+        const flightRow = document.getElementById('flightRow');
+        const skillC = document.querySelector('[data-key="C"]');
+        const skillV = document.querySelector('[data-key="V"]');
+
+        if (hasEl) {
+          btnElSword.style.display = 'inline-block';
+          btnElSword.textContent = state.activeEl.icon + ' [E]';
+          flightRow.style.display = state.activeEl.id === 'cosmic' ? 'flex' : 'none';
+          skillC.style.display = 'inline-block';
+          skillV.style.display = 'inline-block';
+          if (state.elSwordActive) {
+            swordR.visible = true;
+            swordMat.color.setHex(state.activeEl.color);
+            swordMat.emissive.setHex(state.activeEl.color);
+          } else {
+            swordR.visible = false;
+          }
+        } else {
+          btnElSword.style.display = 'none';
+          flightRow.style.display = 'none';
+          skillC.style.display = 'none';
+          skillV.style.display = 'none';
+          swordR.visible = true;
+          swordMat.color.setHex(0xe2e8f0);
+          swordMat.emissive.setHex(0x000000);
+        }
+        renderElementBar();
+      }
+
+      // Controls
+      let joyX = 0, joyY = 0, velY = 0, camYaw = 0, camPitch = 0.25, targetYaw = 0, targetPitch = 0.25;
+      let flyUp = false, flyDown = false;
+      const keys = {};
+
+      window.addEventListener('keydown', e => {
+        keys[e.key.toLowerCase()] = true;
+        if (e.key.toLowerCase() === 'e' && state.activeEl) { state.elSwordActive = !state.elSwordActive; applySwordAndUi(); }
+        if (e.key.toLowerCase() === 'h') { state.activeEl = null; state.elSwordActive = false; state.flying = false; applySwordAndUi(); }
+        if (e.key.toLowerCase() === 'f' && state.activeEl && state.activeEl.id === 'cosmic') { state.flying = !state.flying; }
+      });
+      window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+      const joyZone = document.getElementById('joyZone');
+      const joyKnob = document.getElementById('joyKnob');
+      let joyId = null;
+      joyZone.addEventListener('touchstart', e => { joyId = e.changedTouches[0].identifier; }, { passive: true });
+      joyZone.addEventListener('touchmove', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyId) {
+            const rect = joyZone.getBoundingClientRect();
+            const dx = t.clientX - (rect.left + rect.width / 2);
+            const dy = t.clientY - (rect.top + rect.height / 2);
+            const len = Math.min(40, Math.hypot(dx, dy));
+            const ang = Math.atan2(dy, dx);
+            joyX = Math.cos(ang) * (len / 40);
+            joyY = Math.sin(ang) * (len / 40);
+            joyKnob.style.transform = `translate(${Math.cos(ang)*len}px, ${Math.sin(ang)*len}px)`;
+          }
+        }
+      }, { passive: true });
+      const endJoy = () => { joyId = null; joyX = 0; joyY = 0; joyKnob.style.transform = ''; };
+      joyZone.addEventListener('touchend', endJoy);
+      joyZone.addEventListener('touchcancel', endJoy);
+
+      // Right-half 360 camera touch
+      let camId = null, lastX = 0, lastY = 0;
+      window.addEventListener('touchstart', e => {
+        for (const t of e.changedTouches) {
+          if (t.clientX > window.innerWidth / 2 && camId === null && t.target === canvas) {
+            camId = t.identifier; lastX = t.clientX; lastY = t.clientY;
+          }
+        }
+      }, { passive: true });
+      window.addEventListener('touchmove', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === camId) {
+            targetYaw -= (t.clientX - lastX) * 0.006;
+            targetPitch = Math.max(-1.25, Math.min(1.38, targetPitch + (t.clientY - lastY) * 0.006));
+            lastX = t.clientX; lastY = t.clientY;
+          }
+        }
+      }, { passive: true });
+      window.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === camId) camId = null; });
+
+      // Buttons
+      document.getElementById('btnAttack').onclick = () => {
+        const col = state.activeEl ? state.activeEl.color : 0xe2e8f0;
+        spawnVfx(col, 6, player.position);
+        damageBoss(state.str * 120 + (state.elSwordActive ? 350 : 100));
+      };
+      document.getElementById('btnSword').onclick = () => { state.activeEl = null; state.elSwordActive = false; state.flying = false; applySwordAndUi(); };
+      document.getElementById('btnElSword').onclick = () => { if (state.activeEl) { state.elSwordActive = !state.elSwordActive; applySwordAndUi(); } };
+      document.getElementById('btnJump').onclick = () => { if (player.position.y <= 1.8) velY = 11; };
+      document.getElementById('btnDash').onclick = () => {
+        player.position.x += Math.sin(player.rotation.y) * 8;
+        player.position.z += Math.cos(player.rotation.y) * 8;
+      };
+      document.getElementById('btnFlyToggle').onclick = () => { state.flying = !state.flying; };
+      document.getElementById('btnFlyUp').onpointerdown = () => flyUp = true;
+      document.getElementById('btnFlyUp').onpointerup = () => flyUp = false;
+      document.getElementById('btnFlyDown').onpointerdown = () => flyDown = true;
+      document.getElementById('btnFlyDown').onpointerup = () => flyDown = false;
+      document.querySelectorAll('#skillRow [data-key]').forEach(btn => {
+        btn.onclick = () => {
+          const col = state.activeEl ? state.activeEl.color : 0x38bdf8;
+          spawnVfx(col, 9, player.position);
+          damageBoss(state.str * 240 + 450);
+        };
+      });
+
+      // Status modal (shared numeric input + MAX)
+      const modal = document.getElementById('statusModal');
+      document.getElementById('btnStatus').onclick = () => { modal.style.display = 'flex'; updateHud(); };
+      document.getElementById('btnCloseStatus').onclick = () => { modal.style.display = 'none'; };
+      document.getElementById('btnStatMax').onclick = () => {
+        document.getElementById('statAmountInput').value = Math.max(1, state.statPoints);
+      };
+      document.querySelectorAll('[data-stat]').forEach(b => {
+        b.onclick = () => {
+          const raw = parseInt(document.getElementById('statAmountInput').value, 10) || 1;
+          const add = Math.max(0, Math.min(raw, state.statPoints));
+          if (add <= 0) return;
+          state.statPoints -= add;
+          const k = b.dataset.stat;
+          if (k === 'str') state.str += add;
+          if (k === 'vit') { state.vit += add; state.maxHp += add * 15; state.hp = state.maxHp; }
+          if (k === 'en') { state.enStat += add; state.maxEn += add * 10; state.en = state.maxEn; }
+          if (k === 'agi') state.agi += add;
+          updateHud();
+        };
+      });
+
+      document.getElementById('btnSave').onclick = () => {
+        localStorage.setItem('arene_of_shadow_save', JSON.stringify(state));
+        document.getElementById('bossWarn').textContent = '💾 Progresso salvo!';
+      };
+
+      const saved = localStorage.getItem('arene_of_shadow_save');
+      if (saved) {
+        try { Object.assign(state, JSON.parse(saved)); } catch (_) {}
+      }
+
+      applySwordAndUi();
+      updateHud();
+
+      const _camPos = new THREE.Vector3();
+      const _camTarget = new THREE.Vector3();
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        // Movement
+        let ix = joyX, iz = joyY;
+        if (keys['w'] || keys['arrowup']) iz -= 1;
+        if (keys['s'] || keys['arrowdown']) iz += 1;
+        if (keys['a'] || keys['arrowleft']) ix -= 1;
+        if (keys['d'] || keys['arrowright']) ix += 1;
+        const speed = 16 + state.agi * 0.2;
+        if (Math.hypot(ix, iz) > 0.05) {
+          const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+          const mx = ix * cos + iz * sin;
+          const mz = iz * cos - ix * sin;
+          player.position.x += mx * speed * dt;
+          player.position.z += mz * speed * dt;
+          player.rotation.y = Math.atan2(mx, mz);
+        }
+
+        // Gravity / Cosmic Flight
+        if (state.flying) {
+          if (flyUp || keys[' ']) player.position.y = Math.min(180, player.position.y + 18 * dt);
+          if (flyDown || keys['shift'] || keys['control']) player.position.y = Math.max(1.7, player.position.y - 18 * dt);
+        } else {
+          velY -= 26 * dt;
+          player.position.y += velY * dt;
+          if (player.position.y < 1.7) { player.position.y = 1.7; velY = 0; }
+        }
+
+        // Leviatã coil animation
+        segs.forEach((s, i) => {
+          s.position.x = Math.sin(t * 2.2 - i * 0.5) * (1.2 + i * 0.12);
+          s.position.y = Math.cos(t * 1.6 - i * 0.4) * 0.8;
+        });
+
+        // VFX update
+        for (let i = vfxs.length - 1; i >= 0; i--) {
+          const v = vfxs[i];
+          v.life -= dt;
+          const p = 1 - v.life / v.max;
+          v.mesh.scale.setScalar(1 + p * 2.2);
+          v.mesh.material.opacity = Math.max(0, 1 - p);
+          if (v.life <= 0) { scene.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); vfxs.splice(i, 1); }
+        }
+
+        // Smooth camera
+        camYaw = THREE.MathUtils.lerp(camYaw, targetYaw, 0.18);
+        camPitch = THREE.MathUtils.lerp(camPitch, targetPitch, 0.18);
+        const dist = 16;
+        _camTarget.set(player.position.x, player.position.y + 2.2, player.position.z);
+        _camPos.set(
+          _camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+          _camTarget.y + Math.sin(camPitch) * dist,
+          _camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * dist
+        );
+        camera.position.lerp(_camPos, 0.25);
+        camera.lookAt(_camTarget);
+
+        renderer.render(scene, camera);
+      }
+      renderer.render(scene, camera);
+      animate();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    loadScript([
+      'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+      'https://unpkg.com/three@0.128.0/build/three.min.js'
+    ], initAreneOfShadow);
+  </script>
+</body>
+</html>
